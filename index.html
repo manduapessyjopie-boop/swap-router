@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Swap Router DApp</title>
+<style>
+  :root {
+    --bg: #0b1020; --card: #141a30; --panel: #0f1529; --line: #232c4d;
+    --accent: #6d5efc; --accent2: #29d3c2; --text: #e8ecf8; --muted: #93a0bf;
+    --ok: #2ecc71; --err: #ff5d6c;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background: radial-gradient(1100px 600px at 85% -10%, #24326b 0%, var(--bg) 55%);
+    display:flex; align-items:center; justify-content:center; padding:16px; }
+  .card { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:18px;
+    padding:22px; box-shadow:0 18px 50px rgba(0,0,0,.45); }
+  h1 { font-size:19px; margin:0 0 2px; display:flex; align-items:center; gap:8px; }
+  .badge { padding:2px 8px; border-radius:999px; background:#1d2748; font-size:11px; color:var(--accent2); }
+  .sub { color:var(--muted); font-size:12.5px; margin:0 0 16px; }
+  .row { display:flex; gap:10px; margin-bottom:14px; }
+  button { border:0; border-radius:12px; padding:12px 14px; font-size:14px; font-weight:600; cursor:pointer;
+    color:#fff; background:linear-gradient(135deg, var(--accent), #8f7bff); transition:filter .15s; }
+  button:hover { filter:brightness(1.1); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button.secondary { background:#222b4d; }
+  button.ghost { background:#1a2140; }
+  .swapbox { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:6px; }
+  .swapbox .top { display:flex; justify-content:space-between; font-size:11px; color:var(--muted);
+    text-transform:uppercase; letter-spacing:.05em; margin-bottom:8px; }
+  .amt { width:100%; background:transparent; border:0; outline:0; color:var(--text); font-size:24px; font-weight:700; padding:0; }
+  .tokenselect { background:#1a2140; border:1px solid var(--line); color:var(--text); border-radius:10px;
+    padding:8px 10px; font-size:13px; outline:0; }
+  .bal { font-size:12px; color:var(--muted); margin-top:6px; }
+  .fliprow { text-align:center; margin:-2px 0 2px; }
+  .flip { width:38px; height:38px; border-radius:50%; padding:0; background:#222b4d; font-size:16px; }
+  .quote { display:flex; justify-content:space-between; font-size:12.5px; color:var(--muted); margin:10px 2px 14px; }
+  .quote b { color:var(--text); }
+  .info { margin-top:14px; background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:12px 14px; font-size:12.5px; line-height:1.7; word-break:break-all; display:none; }
+  .info.show { display:block; }
+  .label { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  #status { margin-top:12px; font-size:13px; min-height:18px; }
+  #status.ok { color:var(--ok); } #status.err { color:var(--err); }
+  .hint { color:var(--muted); font-size:11px; margin-top:14px; text-align:center; line-height:1.6; }
+  a { color:var(--accent2); }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>Swap Router <span class="badge">Tanpa Parameter</span></h1>
+  <p class="sub">Pilih token, masukkan jumlah, sisanya otomatis: quote, slippage default 0.5%, deadline 10 menit, via Uniswap V2 Router.</p>
+
+  <div class="row">
+    <button id="connect">Hubungkan Wallet</button>
+    <button id="refresh" class="secondary" disabled>Refresh</button>
+  </div>
+
+  <div class="swapbox">
+    <div class="top"><span>Anda membayar</span><span id="balFrom">-</span></div>
+    <div style="display:flex; gap:10px; align-items:center">
+      <input class="amt" id="amtFrom" placeholder="0.0" inputmode="decimal" />
+      <select class="tokenselect" id="tokFrom"></select>
+    </div>
+  </div>
+
+  <div class="fliprow"><button class="flip" id="flip" title="Balik arah">&#8645;</button></div>
+
+  <div class="swapbox">
+    <div class="top"><span>Anda menerima (estimasi)</span><span id="balTo">-</span></div>
+    <div style="display:flex; gap:10px; align-items:center">
+      <input class="amt" id="amtTo" placeholder="0.0" readonly />
+      <select class="tokenselect" id="tokTo"></select>
+    </div>
+  </div>
+
+  <div class="quote"><span>1 <span id="qFrom">-</span> &asymp;</span><b id="quoteOut">-</b></div>
+
+  <button id="approve" class="ghost" style="width:100%" disabled>Approve Token</button>
+  <div style="height:10px"></div>
+  <button id="swap" style="width:100%" disabled>Swap</button>
+
+  <div class="info" id="info">
+    <div class="label">Alamat</div><div id="address">-</div>
+    <div class="label" style="margin-top:8px">Jaringan</div><div id="chain">-</div>
+    <div class="label" style="margin-top:8px">Router</div><div id="routerAddr">-</div>
+  </div>
+
+  <div id="status"></div>
+  <p class="hint">Slippage 0.5% dan deadline 10 menit dipakai otomatis (tanpa parameter manual).<br/>
+  Router bawaan: Uniswap V2 Router 02 (<a href="https://etherscan.io/address/0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D" target="_blank" rel="noopener">0x7a25...488D</a>).</p>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ROUTER = "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"; // Uniswap V2 Router 02
+  const WETH  = { address: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", symbol: "WETH",  decimals: 18 };
+  const TOKENS = {
+    "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2": WETH,
+    "0x6B175474E89094C44Da98b954EedeAC495271d0F": { address:"0x6B175474E89094C44Da98b954EedeAC495271d0F", symbol:"DAI",  decimals:18 },
+    "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48": { address:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", symbol:"USDC", decimals:6  },
+    "0xdAC17F958D2ee523a2206206994597C13D831ec7": { address:"0xdAC17F958D2ee523a2206206994597C13D831ec7", symbol:"USDT", decimals:6  },
+    "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599": { address:"0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599", symbol:"WBTC", decimals:8  }
+  };
+  const CHAINS = { "0x1":"Ethereum Mainnet", "0x89":"Polygon", "0xaa36a7":"Sepolia Testnet", "0xa":"Optimism", "0xa4b1":"Arbitrum One" };
+
+  const ERC20_ABI = [
+    "function balanceOf(address) view returns (uint256)",
+    "function allowance(address owner, address spender) view returns (uint256)",
+    "function approve(address spender, uint256 amount) returns (bool)"
+  ];
+  const ROUTER_ABI = [
+    "function getAmountsOut(uint256 amountIn, address[] path) view returns (uint256[] amounts)",
+    "function swapExactTokensForTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)"
+  ];
+  // tanpa parameter: slippage & deadline terkunci di sini
+  const SLIPPAGE = 0.5;      // persen
+  const DEADLINE_SECONDS = 600; // 10 menit
+
+  const iface = { // encoder/decoder manual, tanpa library eksternal
+    enc: (sig, types, vals) => {
+      const head = sig; const data = vals.map((v, i) => pad(v, types[i]));
+      return head + data.join("");
+    }
+  };
+  function pad(v, type) {
+    if (type === "address") return v.replace(/^0x/i, "").toLowerCase().padStart(64, "0");
+    if (type === "uint256") { let h = BigInt(v).toString(16); return h.padStart(64, "0"); }
+    throw new Error("tipe tak didukung");
+  }
+  function sel(sig) {
+    // keccak-256 kecil via rotasi tak tersedia: gunakan slot selector yang sudah dikenal
+    return SELECTORS[sig];
+  }
+  const SELECTORS = {
+    "balanceOf(address)": "70a08231",
+    "allowance(address,address)": "dd62ed3e",
+    "approve(address,uint256)": "095ea7b3",
+    "getAmountsOut(uint256,address[])": "d06ca61f",
+    "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)": "38ed1739"
+  };
+  function encUintArray(arr) {
+    const len = pad(arr.length, "uint256");
+    const slots = arr.map(a => pad(a, "address")).join("");
+    // offset array dinamis: 0xa0 setelah 4 argumen head (5 slot)
+    return pad("160", "uint256") + len + slots;
+  }
+  function encodeCall(sig, parts) {
+    if (sig === "balanceOf(address)") return sel(sig) + pad(parts[0], "address");
+    if (sig === "allowance(address,address)") return sel(sig) + pad(parts[0], "address") + pad(parts[1], "address");
+    if (sig === "approve(address,uint256)") return sel(sig) + pad(parts[0], "address") + pad(parts[1], "uint256");
+    if (sig === "getAmountsOut(uint256,address[])") {
+      return sel(sig) + pad(parts[0], "uint256") + encUintArray(parts[1]);
+    }
+    if (sig === "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)") {
+      // head: amountIn, amountOutMin, offset path (0x80), to, deadline ; lalu data path
+      const head = sel(sig)
+        + pad(parts[0], "uint256") + pad(parts[1], "uint256")
+        + pad("160", "uint256") + pad(parts[3], "address") + pad(parts[4], "uint256");
+      const pathLen = pad(parts[2].length, "uint256");
+      const pathData = parts[2].map(a => pad(a, "address")).join("");
+      return head + pathLen + pathData;
+    }
+    throw new Error("signature tidak dikenal");
+  }
+  function decodeUint256Array(hex) {
+    const h = hex.replace(/^0x/i, "");
+    const offset = parseInt(h.slice(0, 64), 16) * 2;
+    const len = parseInt(h.slice(offset, offset + 64), 16);
+    const out = [];
+    for (let i = 0; i < len; i++) {
+      const start = offset + 64 + i * 64;
+      out.push(BigInt("0x" + h.slice(start, start + 64)));
+    }
+    return out;
+  }
+
+  let account = null;
+
+  const eth = () => (typeof window.ethereum !== "undefined" ? window.ethereum : null);
+  const tokenFrom = () => TOKENS[$("tokFrom").value];
+  const tokenTo   = () => TOKENS[$("tokTo").value];
+
+  function setStatus(m, c) { $("status").textContent = m || ""; $("status").className = c || ""; }
+  const short = (a) => a.slice(0, 6) + "..." + a.slice(-4);
+  const toUnits = (v, dec) => BigInt(Math.round(parseFloat(v) * Math.pow(10, dec)));
+  const fromUnits = (v, dec) => (Number(v) / Math.pow(10, dec)).toFixed(6).replace(/\.?0+$/, "");
+
+  function fillTokenSelects() {
+    for (const id of ["tokFrom", "tokTo"]) {
+      const el = $(id);
+      el.innerHTML = Object.values(TOKENS).map(t =>
+        `<option value="${t.address}">${t.symbol}</option>`).join("");
+    }
+    $("tokFrom").value = WETH.address;
+    $("tokTo").value = TOKENS["0x6B175474E89094C44Da98b954EedeAC495271d0F"].address;
+  }
+
+  async function call(to, data) {
+    return await eth().request({ method: "eth_call", params: [{ to, data }, "latest"] });
+  }
+
+  async function refreshBalances() {
+    if (!account) return;
+    const f = tokenFrom(), t = tokenTo();
+    try {
+      const bf = await call(f.address, encodeCall("balanceOf(address)", [account]));
+      const bt = await call(t.address, encodeCall("balanceOf(address)", [account]));
+      $("balFrom").textContent = "Saldo: " + fromUnits(decodeUint256Array(bf)[0] ?? 0n, f.decimals) + " " + f.symbol;
+      $("balTo").textContent = "Saldo: " + fromUnits(decodeUint256Array(bt)[0] ?? 0n, t.decimals) + " " + t.symbol;
+      if (f.address === WETH.address) {
+        const native = await eth().request({ method: "eth_getBalance", params: [account, "latest"] });
+        $("balFrom").textContent = "Saldo: " + (Number(native) / 1e18).toFixed(5) + " ETH (native)";
+      }
+    } catch (e) { setStatus("Gagal memuat saldo: " + e.message, "err"); }
+  }
+
+  async function refreshQuote() {
+    const f = tokenFrom(), t = tokenTo();
+    const v = $("amtFrom").value.trim();
+    $("qFrom").textContent = f.symbol;
+    if (!v || isNaN(parseFloat(v)) || parseFloat(v) <= 0) {
+      $("amtTo").value = ""; $("quoteOut").textContent = "-"; updateButtons(); return;
+    }
+    try {
+      const amountIn = toUnits(v, f.decimals);
+      const path = [f.address, t.address];
+      const res = await call(ROUTER, encodeCall("getAmountsOut(uint256,address[])", [amountIn.toString(), path]));
+      const amounts = decodeUint256Array(res);
+      const out = fromUnits(amounts[amounts.length - 1], t.decimals);
+      $("amtTo").value = out;
+      $("quoteOut").textContent = out + " " + t.symbol;
+      updateButtons();
+    } catch (e) {
+      $("amtTo").value = ""; $("quoteOut").textContent = "pasangan tidak tersedia";
+      updateButtons();
+    }
+  }
+
+  async function checkAllowance() {
+    if (!account) return false;
+    const f = tokenFrom();
+    const amountIn = toUnits($("amtFrom").value || "0", f.decimals);
+    const res = await call(f.address, encodeCall("allowance(address,address)", [account, ROUTER]));
+    const alw = decodeUint256Array(res)[0] ?? 0n;
+    return alw >= amountIn;
+  }
+
+  function updateButtons() {
+    const hasAmt = parseFloat($("amtFrom").value) > 0 && $("amtTo").value !== "";
+    $("approve").disabled = !account || !hasAmt;
+    $("swap").disabled = !account || !hasAmt;
+  }
+
+  async function connect() {
+    const e = eth();
+    if (!e) { setStatus("Wallet tidak terdeteksi. Unduh file ini lalu buka di browser dengan MetaMask.", "err"); return; }
+    try {
+      const accs = await e.request({ method: "eth_requestAccounts" });
+      account = accs[0];
+      $("info").classList.add("show");
+      $("connect").textContent = short(account);
+      $("refresh").disabled = false;
+      const chainId = await e.request({ method: "eth_chainId" });
+      $("address").textContent = account;
+      $("chain").textContent = (CHAINS[chainId] || chainId) + (chainId === "0x1" ? "" : " (Router bawaan hanya di Ethereum)");
+      $("routerAddr").textContent = ROUTER;
+      await Promise.all([refreshBalances(), refreshQuote()]);
+      setStatus("Wallet terhubung.", "ok");
+      e.on && e.on("accountsChanged", () => location.reload());
+      e.on && e.on("chainChanged", () => location.reload());
+    } catch (err) { setStatus("Koneksi dibatalkan: " + (err.message || err.code), "err"); }
+  }
+
+  async function approve() {
+    const f = tokenFrom();
+    const amountIn = toUnits($("amtFrom").value, f.decimals);
+    const data = encodeCall("approve(address,uint256)", [ROUTER, amountIn.toString()]);
+    try {
+      setStatus("Menunggu approve di wallet...");
+      await eth().request({ method: "eth_sendTransaction",
+        params: [{ from: account, to: f.address, data }] });
+      setStatus("Approve terkirim.", "ok");
+    } catch (e) { setStatus("Approve gagal: " + (e.message || "dibatalkan"), "err"); }
+  }
+
+  async function swap() {
+    const f = tokenFrom(), t = tokenTo();
+    const amountIn = toUnits($("amtFrom").value, f.decimals);
+    try {
+      const ok = await checkAllowance();
+      if (!ok) { setStatus("Belum di-approve. Klik Approve Token dulu.", "err"); return; }
+      const path = [f.address, t.address];
+      const q = await call(ROUTER, encodeCall("getAmountsOut(uint256,address[])", [amountIn.toString(), path]));
+      const amounts = decodeUint256Array(q);
+      const out = amounts[amounts.length - 1];
+      const amountOutMin = out * BigInt(1000 - Math.round(SLIPPAGE * 10)) / 1000n;
+      const deadline = Math.floor(Date.now() / 1000) + DEADLINE_SECONDS;
+      const data = encodeCall("swapExactTokensForTokens(uint256,uint256,address[],address,uint256)",
+        [amountIn.toString(), amountOutMin.toString(), path, account, deadline.toString()]);
+      setStatus("Menunggu konfirmasi swap di wallet...");
+      const tx = await eth().request({ method: "eth_sendTransaction",
+        params: [{ from: account, to: ROUTER, data }] });
+      setStatus("Swap terkirim: " + tx, "ok");
+      setTimeout(() => { refreshBalances(); refreshQuote(); }, 4000);
+    } catch (e) { setStatus("Swap gagal: " + (e.message || "dibatalkan"), "err"); }
+  }
+
+  // events
+  $("connect").addEventListener("click", connect);
+  $("refresh").addEventListener("click", () => Promise.all([refreshBalances(), refreshQuote()]));
+  $("approve").addEventListener("click", approve);
+  $("swap").addEventListener("click", swap);
+  $("amtFrom").addEventListener("input", refreshQuote);
+  $("flip").addEventListener("click", () => {
+    const a = $("tokFrom").value, b = $("tokTo").value;
+    $("tokFrom").value = b; $("tokTo").value = a;
+    $("amtFrom").value = ""; $("amtTo").value = "";
+    Promise.all([refreshBalances(), refreshQuote()]);
+  });
+  $("tokFrom").addEventListener("change", () => Promise.all([refreshBalances(), refreshQuote()]));
+  $("tokTo").addEventListener("change", () => Promise.all([refreshBalances(), refreshQuote()]));
+
+  fillTokenSelects();
+  if (typeof window.ethereum === "undefined") {
+    setStatus("Preview sandbox tidak punya wallet. Unduh file HTML ini, buka di browser dengan MetaMask (jaringan Ethereum).", "err");
+  }
+</script>
+</body>
+</html>
